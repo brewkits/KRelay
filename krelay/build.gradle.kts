@@ -98,7 +98,7 @@ tasks.register<org.jetbrains.dokka.gradle.DokkaTask>("dokkaHtmlCustom") {
         skipEmptyPackages.set(true)
         sourceLink {
             localDirectory.set(file("src/commonMain/kotlin"))
-            remoteUrl.set(URL("https://github.com/brewkits/krelay/blob/main/krelay/src/commonMain/kotlin"))
+            remoteUrl.set(URL("https://github.com/brewkits/KRelay/blob/main/krelay/src/commonMain/kotlin"))
             remoteLineSuffix.set("#L")
         }
     }
@@ -131,8 +131,8 @@ publishing {
 
             pom {
                 name.set("KRelay")
-                description.set("The missing piece in Kotlin Multiplatform. Safely dispatch UI events (Toasts, Navigation, Permissions) from shared ViewModels to Android/iOS — zero memory leaks, sticky queue, always on Main Thread.")
-                url.set("https://github.com/brewkits/krelay")
+                description.set("Type-safe UI event and native interop bridge for Kotlin Multiplatform (Android, iOS, Desktop JVM & Web/Wasm) — WeakReference leak-free, rotation-safe sticky queue, zero dependencies.")
+                url.set("https://github.com/brewkits/KRelay")
 
                 licenses {
                     license {
@@ -145,14 +145,14 @@ publishing {
                     developer {
                         id.set("brewkits")
                         name.set("BrewKits Dev Team")
-                        email.set("dev@brewkits.dev")
+                        email.set("datacenter111@gmail.com")
                     }
                 }
 
                 scm {
-                    connection.set("scm:git:git://github.com/brewkits/krelay.git")
-                    developerConnection.set("scm:git:ssh://github.com/brewkits/krelay.git")
-                    url.set("https://github.com/brewkits/krelay")
+                    connection.set("scm:git:git://github.com/brewkits/KRelay.git")
+                    developerConnection.set("scm:git:ssh://github.com/brewkits/KRelay.git")
+                    url.set("https://github.com/brewkits/KRelay")
                 }
             }
         }

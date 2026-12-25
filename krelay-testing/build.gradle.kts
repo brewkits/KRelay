@@ -70,7 +70,7 @@ publishing {
             pom {
                 name.set("KRelay Testing")
                 description.set("Test helpers and fakes for KRelay — FakeKRelayInstance, RecordingKRelayInstance, and TestKRelayRule for unit and integration tests.")
-                url.set("https://github.com/brewkits/krelay")
+                url.set("https://github.com/brewkits/KRelay")
                 licenses {
                     license {
                         name.set("The Apache License, Version 2.0")
@@ -81,13 +81,13 @@ publishing {
                     developer {
                         id.set("brewkits")
                         name.set("BrewKits Dev Team")
-                        email.set("dev@brewkits.dev")
+                        email.set("datacenter111@gmail.com")
                     }
                 }
                 scm {
-                    connection.set("scm:git:git://github.com/brewkits/krelay.git")
-                    developerConnection.set("scm:git:ssh://github.com/brewkits/krelay.git")
-                    url.set("https://github.com/brewkits/krelay")
+                    connection.set("scm:git:git://github.com/brewkits/KRelay.git")
+                    developerConnection.set("scm:git:ssh://github.com/brewkits/KRelay.git")
+                    url.set("https://github.com/brewkits/KRelay")
                 }
             }
         }

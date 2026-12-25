@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="https://raw.githubusercontent.com/brewkits/krelay/main/assets/logo.svg" width="96" alt="KRelay logo" />
+<img src="https://raw.githubusercontent.com/brewkits/KRelay/main/assets/logo.svg" width="96" alt="KRelay logo" />
 
 # KRelay
 
@@ -9,7 +9,7 @@
 Dispatch UI commands (Toast, Navigation, Permissions) from shared ViewModels to Android, iOS, Desktop JVM, and Web (WasmJs) — leak-free, rotation-safe, always on the Main Thread.
 
 [![Maven Central](https://img.shields.io/maven-central/v/dev.brewkits/krelay.svg?label=Maven%20Central&color=brightgreen)](https://central.sonatype.com/artifact/dev.brewkits/krelay)
-[![Kotlin](https://img.shields.io/badge/Kotlin-2.1.x-blue.svg?logo=kotlin)](http://kotlinlang.org)
+[![Kotlin](https://img.shields.io/badge/Kotlin-2.1.x-blue.svg?logo=kotlin)](https://kotlinlang.org)
 [![KMP](https://img.shields.io/badge/Kotlin-Multiplatform-orange.svg)](https://kotlinlang.org/docs/multiplatform.html)
 [![Targets](https://img.shields.io/badge/Targets-Android%20%7C%20iOS%20%7C%20JVM%20%7C%20WasmJs-blue.svg)](#)
 [![Zero Dependencies](https://img.shields.io/badge/dependencies-zero-brightgreen.svg)](krelay/build.gradle.kts)
@@ -499,6 +499,6 @@ You may obtain a copy of the License at
 
 Made with care by **Nguyễn Tuấn Việt** · [Brewkits](https://brewkits.dev)
 
-[Issues](https://github.com/brewkits/krelay/issues) · [Changelog](CHANGELOG.md) · datacenter111@gmail.com
+[Issues](https://github.com/brewkits/KRelay/issues) · [Changelog](CHANGELOG.md) · datacenter111@gmail.com
 
 </div>
