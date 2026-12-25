@@ -1,19 +1,21 @@
 <div align="center">
 
-<img src="https://raw.githubusercontent.com/brewkits/KRelay/main/assets/logo.svg" width="96" alt="KRelay logo" />
+<img src="https://raw.githubusercontent.com/brewkits/KRelay/main/assets/logo.svg" height="104" alt="KRelay logo" />
 
 # KRelay
 
-### Type-safe native interop bridge for Kotlin Multiplatform.
+**Type-safe UI event & native interop bridge for Kotlin Multiplatform — Android, iOS, Desktop JVM & Web (WasmJs)**
 
-Dispatch UI commands (Toast, Navigation, Permissions) from shared ViewModels to Android, iOS, Desktop JVM, and Web (WasmJs) — leak-free, rotation-safe, always on the Main Thread.
+*WeakReference registry (zero leaks) · Rotation-safe sticky priority queue · Main-thread dispatch · Zero external dependencies*
 
-[![Maven Central](https://img.shields.io/maven-central/v/dev.brewkits/krelay.svg?label=Maven%20Central&color=brightgreen)](https://central.sonatype.com/artifact/dev.brewkits/krelay)
-[![Kotlin](https://img.shields.io/badge/Kotlin-2.1.x-blue.svg?logo=kotlin)](https://kotlinlang.org)
-[![KMP](https://img.shields.io/badge/Kotlin-Multiplatform-orange.svg)](https://kotlinlang.org/docs/multiplatform.html)
-[![Targets](https://img.shields.io/badge/Targets-Android%20%7C%20iOS%20%7C%20JVM%20%7C%20WasmJs-blue.svg)](#)
-[![Zero Dependencies](https://img.shields.io/badge/dependencies-zero-brightgreen.svg)](krelay/build.gradle.kts)
-[![License](https://img.shields.io/badge/License-Apache%202.0-blue.svg)](LICENSE)
+[![Maven Central](https://img.shields.io/maven-central/v/dev.brewkits/krelay?style=flat-square&color=4F46E5&label=Maven%20Central)](https://central.sonatype.com/artifact/dev.brewkits/krelay)
+[![CI](https://img.shields.io/github/actions/workflow/status/brewkits/KRelay/ci.yml?branch=main&style=flat-square&label=CI)](https://github.com/brewkits/KRelay/actions/workflows/ci.yml)
+[![Kotlin](https://img.shields.io/badge/Kotlin-2.2%2B-7F52FF?style=flat-square&logo=kotlin&logoColor=white)](https://kotlinlang.org)
+[![Platforms](https://img.shields.io/badge/Platforms-Android%20%7C%20iOS%20%7C%20JVM%20%7C%20WasmJs-1F2937?style=flat-square)](https://kotlinlang.org/docs/multiplatform.html)
+[![Dependencies](https://img.shields.io/badge/Dependencies-Zero-059669?style=flat-square)](krelay/build.gradle.kts)
+[![License](https://img.shields.io/badge/License-Apache%202.0-2563EB?style=flat-square)](LICENSE)
+
+[Installation](#install) &nbsp;·&nbsp; [Quickstart](#quickstart) &nbsp;·&nbsp; [How It Works](#how-it-works) &nbsp;·&nbsp; [When to Use](#when-to-use--when-not-to-use-krelay) &nbsp;·&nbsp; [Compose](#compose-multiplatform) &nbsp;·&nbsp; [Testing](#testing) &nbsp;·&nbsp; [Documentation](#documentation)
 
 </div>
 
@@ -50,7 +52,7 @@ Read the [State vs. Event: Why your MVI/Redux app is probably leaking side-effec
 
 ## When to Use & When NOT to Use KRelay
 
-### 🛑 When NOT to Use KRelay
+### When NOT to Use KRelay
 - **Standard CRUD Applications:** If your app consists of typical REST/GraphQL data fetching, list views, and straightforward state rendering, you do **NOT** need KRelay. Standard Kotlin Coroutines (`StateFlow` for state, `Channel` for single-shot UI events) are completely sufficient and introduce zero external dependencies.
 - **Synchronous Returns or Business Logic:** KRelay is strictly for fire-and-forget UI intents. Never use it for queries, database operations, or operations needing return values.
 
@@ -62,7 +64,7 @@ Read the [State vs. Event: Why your MVI/Redux app is probably leaking side-effec
 | Critical side-effects (payment, upload) | `WorkManager` / iOS Background Tasks | KRelay queue is memory-based; lost on process death |
 | Database / Network | Room / SQLDelight / Ktor | Core business architecture belongs in Repositories |
 
-### ✅ When KRelay Shines (The Two Real-World Scenarios)
+### When KRelay Shines — Two Production Scenarios
 
 #### 1. Complex Native Platform Interop Without Coroutine Bindings
 When shared business logic must trigger platform APIs tightly coupled to the active `Activity` or `UIViewController` lifecycle:
@@ -490,15 +492,13 @@ Licensed under the Apache License, Version 2.0 (the "License");
 you may not use this file except in compliance with the License.
 You may obtain a copy of the License at
 
-    http://www.apache.org/licenses/LICENSE-2.0
+    https://www.apache.org/licenses/LICENSE-2.0
 ```
 
 ---
 
 <div align="center">
 
-Made with care by **Nguyễn Tuấn Việt** · [Brewkits](https://brewkits.dev)
-
-[Issues](https://github.com/brewkits/KRelay/issues) · [Changelog](CHANGELOG.md) · datacenter111@gmail.com
+**[BrewKits](https://brewkits.dev)** &nbsp;·&nbsp; [Library Page](https://brewkits.dev/libraries/krelay) &nbsp;·&nbsp; [Maven Central](https://central.sonatype.com/artifact/dev.brewkits/krelay) &nbsp;·&nbsp; [Changelog](CHANGELOG.md) &nbsp;·&nbsp; [Issues](https://github.com/brewkits/KRelay/issues)
 
 </div>
