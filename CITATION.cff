@@ -1,0 +1,22 @@
+cff-version: 1.2.0
+message: "If you use this software, please cite it using the metadata from this file."
+type: software
+title: "KRelay"
+abstract: "Type-safe UI event & native interop bridge for Kotlin Multiplatform (Android, iOS, Desktop JVM & Wasm). Dispatch Toasts, Navigation, Biometrics & StoreKit from shared ViewModels—WeakReference leak-free, rotation-safe sticky queue, zero dependencies."
+authors:
+  - family-names: "Nguyen"
+    given-names: "Tuan Viet"
+    orcid: "https://orcid.org/0009-0009-7570-8672"
+    affiliation: "BrewKits"
+license: Apache-2.0
+repository-code: "https://github.com/brewkits/KRelay"
+url: "https://brewkits.dev/libraries"
+keywords:
+  - android
+  - clean-architecture
+  - compose-multiplatform
+  - coroutines
+  - event-bus
+  - ios
+  - jetpack-compose
+  - kmp
