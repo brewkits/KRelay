@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 - **Actions delivered to a screen that is gone**: an action dispatched from a background thread was bound to the implementation registered at that moment. If the screen was unregistered or replaced before the main thread ran it, the action ran on the old screen and the new one never saw it. The implementation is now looked up on the main thread; with none registered, the action returns to the queue in its original order. Replay from `register()` off the main thread had the same problem. Dispatching on the main thread was not affected.
+- **Persisted actions could run twice**: `dispatchPersisted` stored an action while no implementation was registered, but its entry was not deleted when the action ran. A restart within `actionExpiryMs` (5 minutes by default) followed by `restorePersistedActions()` ran it again. The entry is now deleted just before the action runs. `restorePersistedActions()` also no longer queues a second copy of actions dispatched earlier in the same process, and storage access is serialised.
 
 ### Documentation
 - Removed the claim that one dispatch reaches multiple listeners: a feature has one implementation at a time. "Exactly once" is now "once", with the queue's limits stated next to it.
