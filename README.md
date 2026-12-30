@@ -30,9 +30,9 @@ Most mobile apps treat everything (Toasts, Navigation, Alerts) as **State**. Thi
 | Pass `Activity` / `UIViewController` | Memory leaks and `onDestroy` boilerplate |
 | `SharedFlow(replay=0)` | Events are lost during screen rotation |
 | `StateFlow` as Event | Double-execution / Side-effects that "stick" |
-| `Channels` | Single-observer only (unsuitable for UI + Analytics) |
+| `Channel` | An event can be lost if its collector is cancelled while receiving it ([#2886](https://github.com/Kotlin/kotlinx.coroutines/issues/2886)) |
 
-KRelay is a **Buffered Multicasting** bridge. Your shared ViewModel signals an intent, and the platform fulfills it — exactly once, always on the Main Thread, even if the UI wasn't ready when you called it.
+KRelay is a **buffered bridge**. Your shared ViewModel signals an intent, and the implementation registered for that feature fulfills it: once, on the Main Thread, even if the UI wasn't ready when you called it.
 
 ---
 
@@ -43,7 +43,7 @@ KRelay is a **Buffered Multicasting** bridge. Your shared ViewModel signals an i
 KRelay is designed for mission-critical systems (VoIP, Fintech, SOS) where event delivery is non-negotiable.
 
 - **Buffering:** Holds events during the UI startup "blind spot."
-- **Multicasting:** One dispatch, multiple listeners (UI, Analytics, Logging).
+- **One implementation per feature:** Registering another replaces it. To reach several consumers (UI, Analytics), use one feature for each.
 - **No-Replay:** Side-effects vanish immediately after they run.
 
 Read the [State vs. Event: Why your MVI/Redux app is probably leaking side-effects](docs/EVENT_DRIVEN_DESIGN.md).
@@ -157,11 +157,14 @@ dispatch<Toast> { ... } ──► impl registered?
                              └── no:  sticky queue ──► replay on register()
 ```
 
-Three guarantees, always active:
+Four properties, always active:
 
 - **WeakReference registry** — implementations are never strongly held; no `onDestroy` cleanup needed for 99% of cases.
 - **Sticky queue** — actions dispatched before registration are held and replayed automatically. Screen rotation, async init, cold start — all covered.
+- **Delivery to the current screen** — an action dispatched from a background thread goes to whatever is registered when the Main Thread runs it. If the screen is gone by then, the action returns to the queue for the next one.
 - **Main Thread dispatch** — regardless of which thread `dispatch` is called from, the block executes on Android's `Looper.mainLooper()` / iOS's GCD main queue.
+
+What it does not promise: the queue is in memory (see [Persistent dispatch](#persistent-dispatch)), holds `maxQueueSize` actions per feature, and drops actions older than `actionExpiryMs` (5 minutes by default).
 
 ---
 

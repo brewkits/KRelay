@@ -41,6 +41,31 @@ internal class KRelayInstanceImpl(
     internal val pendingQueue = mutableMapOf<KClass<*>, MutableList<QueuedAction>>()
 
     /**
+     * An action accepted while an implementation was registered, on its way to the main thread.
+     *
+     * @property errorPrefix starts the log line if the action throws.
+     * @property persist writes the action to storage if it has to go back to the queue.
+     * @property cancelled its scope was cancelled: still delivered, but never put back in the queue.
+     */
+    private class InFlight(
+        val action: QueuedAction,
+        val errorPrefix: String,
+        val persist: (() -> Unit)? = null,
+        var cancelled: Boolean = false
+    )
+
+    /**
+     * Actions posted to the main thread and not run yet, oldest first. The implementation is looked
+     * up when the main thread gets there, not when the action is dispatched: the screen registered
+     * at dispatch may be gone by then. [unregister] moves these back to [pendingQueue].
+     */
+    private val inFlight = mutableMapOf<KClass<*>, ArrayDeque<InFlight>>()
+
+    /** The platform's main thread. Replaced in tests, where [runOnMain] runs synchronously. */
+    internal var onMainThread: () -> Boolean = ::isMainThread
+    internal var postToMain: (() -> Unit) -> Unit = ::runOnMain
+
+    /**
      * Per-feature lower bound of the oldest timestamp in [pendingQueue]. Lets [enqueueActionUnderLock]
      * skip the expiry sweep (an O(n) scan) unless something in the queue can actually have expired.
      * Removals only raise the true minimum, so a stale value is still a valid lower bound;
@@ -78,6 +103,7 @@ internal class KRelayInstanceImpl(
      */
     @Suppress("UNCHECKED_CAST")
     override fun <T : RelayFeature> register(kClass: KClass<T>, impl: T) {
+        val deliverHere = onMainThread()
         val actionsToReplay = lock.withLock {
             if (debugMode) {
                 val existing = registry[kClass]?.get()
@@ -114,23 +140,73 @@ internal class KRelayInstanceImpl(
                     KRelayMetrics.recordReplay(kClass, validActions.size, scopeName)
                 }
 
-                validActions.toList()
+                if (!deliverHere) {
+                    val posted = inFlight.getOrPut(kClass) { ArrayDeque() }
+                    validActions.forEach { posted.add(InFlight(it, replayError(kClass))) }
+                }
+                validActions
             } else {
                 emptyList()
             }
         }
 
-        if (actionsToReplay.isNotEmpty()) {
-            runOnMain {
-                actionsToReplay.forEach { queuedAction ->
-                    try {
-                        queuedAction.action(impl)
-                    } catch (e: Exception) {
-                        logError("Error replaying action for ${kClass.simpleName}: ${e.message}")
-                    }
-                }
+        if (deliverHere) {
+            actionsToReplay.forEach { run(it, impl, replayError(kClass)) }
+        } else {
+            repeat(actionsToReplay.size) { postToMain { deliverNext(kClass) } }
+        }
+    }
+
+    /** Runs the oldest in-flight action of [kClass] on whatever is registered now. Main thread only. */
+    private fun deliverNext(kClass: KClass<*>) {
+        var persist = emptyList<() -> Unit>()
+        var next: Pair<InFlight, Any>? = null
+        lock.withLock {
+            val impl = registry[kClass]?.get()
+            if (impl == null) {
+                persist = returnToQueueUnderLock(kClass)
+            } else {
+                next = inFlight[kClass]?.removeFirstOrNull()?.let { it to impl }
             }
         }
+        persist.forEach { it() }
+        next?.let { (entry, impl) -> run(entry.action, impl, entry.errorPrefix) }
+    }
+
+    private fun run(action: QueuedAction, impl: Any, errorPrefix: String) {
+        try {
+            action.action(impl)
+        } catch (e: Exception) {
+            logError("$errorPrefix${e.message}")
+        }
+    }
+
+    private fun dispatchError(kClass: KClass<*>) = "Error executing action for ${kClass.simpleName}: "
+
+    private fun replayError(kClass: KClass<*>) = "Error replaying action for ${kClass.simpleName}: "
+
+    private fun persistedError(displayKey: String) = "Error in persisted dispatch for $displayKey — "
+
+    /**
+     * Puts the in-flight actions of [kClass] back in the queue, ahead of later ones of the same
+     * priority. Returns the storage writes to make after releasing the lock.
+     */
+    private fun returnToQueueUnderLock(kClass: KClass<*>): List<() -> Unit> {
+        val waiting = inFlight.remove(kClass)?.filterNot { it.cancelled }.orEmpty()
+        if (waiting.isEmpty()) return emptyList()
+        val queue = pendingQueue.getOrPut(kClass) { mutableListOf() }
+        // On overflow the oldest go, as in enqueueActionUnderLock.
+        val kept = waiting.takeLast((maxQueueSize - queue.size).coerceAtLeast(0))
+        if (debugMode) {
+            log("[QUEUE] ${kClass.simpleName} unregistered before delivery. Queued ${kept.size} action(s) again")
+            if (kept.size < waiting.size) logWarn("Queue full for ${kClass.simpleName}. Evicted oldest action.")
+        }
+        kept.asReversed().forEach { entry ->
+            val index = queue.indexOfFirst { it.priority <= entry.action.priority }
+            queue.add(if (index < 0) queue.size else index, entry.action)
+            noteEnqueued(kClass, entry.action.timestampMs)
+        }
+        return kept.mapNotNull { it.persist }
     }
 
     /**
@@ -142,29 +218,23 @@ internal class KRelayInstanceImpl(
         block: (T) -> Unit,
         scopeToken: String?
     ) {
+        val action = QueuedAction(action = { instance -> block(instance as T) }, scopeToken = scopeToken)
+        val deliverHere = onMainThread()
         val impl: T? = lock.withLock {
             val found = registry[kClass]?.get() as? T
             if (found == null) {
                 if (debugMode) log("[QUEUE] Implementation missing for ${kClass.simpleName}. Queuing action...")
-                enqueueActionUnderLock(
-                    kClass,
-                    QueuedAction(action = { instance -> block(instance as T) }, scopeToken = scopeToken)
-                )
+                enqueueActionUnderLock(kClass, action)
             } else {
                 if (debugMode) log("[DISPATCH] Dispatching to ${kClass.simpleName}")
+                if (!deliverHere) inFlight.getOrPut(kClass) { ArrayDeque() }.add(InFlight(action, dispatchError(kClass)))
             }
             found
         }
 
         if (impl != null) {
             KRelayMetrics.recordDispatch(kClass, scopeName)
-            runOnMain {
-                try {
-                    block(impl)
-                } catch (e: Exception) {
-                    logError("Error executing action for ${kClass.simpleName}: ${e.message}")
-                }
-            }
+            if (deliverHere) run(action, impl, dispatchError(kClass)) else postToMain { deliverNext(kClass) }
         } else {
             KRelayMetrics.recordQueue(kClass, scopeName)
         }
@@ -180,30 +250,23 @@ internal class KRelayInstanceImpl(
         block: (T) -> Unit,
         scopeToken: String?
     ) {
+        val action = QueuedAction(action = { instance -> block(instance as T) }, priority = priorityValue, scopeToken = scopeToken)
+        val deliverHere = onMainThread()
         val impl: T? = lock.withLock {
             val found = registry[kClass]?.get() as? T
             if (found == null) {
                 if (debugMode) log("[QUEUE] Implementation missing for ${kClass.simpleName}. Queuing with priority $priorityValue...")
-                enqueueActionUnderLock(
-                    kClass,
-                    QueuedAction(action = { instance -> block(instance as T) }, priority = priorityValue, scopeToken = scopeToken),
-                    evictByPriority = true
-                )
+                enqueueActionUnderLock(kClass, action, evictByPriority = true)
             } else {
                 if (debugMode) log("[DISPATCH] Dispatching to ${kClass.simpleName} with priority $priorityValue")
+                if (!deliverHere) inFlight.getOrPut(kClass) { ArrayDeque() }.add(InFlight(action, dispatchError(kClass)))
             }
             found
         }
 
         if (impl != null) {
             KRelayMetrics.recordDispatch(kClass, scopeName)
-            runOnMain {
-                try {
-                    block(impl)
-                } catch (e: Exception) {
-                    logError("Error executing action for ${kClass.simpleName}: ${e.message}")
-                }
-            }
+            if (deliverHere) run(action, impl, dispatchError(kClass)) else postToMain { deliverNext(kClass) }
         } else {
             KRelayMetrics.recordQueue(kClass, scopeName)
         }
@@ -257,18 +320,24 @@ internal class KRelayInstanceImpl(
     }
 
     /**
-     * Unregisters an implementation with identity check.
+     * Unregisters an implementation with identity check. Actions still on their way to the main
+     * thread go back to the queue, for the next implementation.
      */
     override fun <T : RelayFeature> unregister(kClass: KClass<T>, impl: T?) {
-        lock.withLock {
+        val persist = lock.withLock {
             if (impl == null || registry[kClass]?.get() === impl) {
                 if (debugMode) {
                     log("[UNREG] Unregistering ${kClass.simpleName}")
                 }
                 registry[kClass]?.clear()
                 registry.remove(kClass)
+                returnToQueueUnderLock(kClass)
+            } else {
+                emptyList()
             }
         }
+        // I/O outside lock
+        persist.forEach { it() }
     }
 
     /**
@@ -411,6 +480,9 @@ internal class KRelayInstanceImpl(
                 queue.removeAll { it.scopeToken == token }
                 cancelled += before - queue.size
             }
+            inFlight.values.forEach { posted ->
+                posted.forEach { if (it.action.scopeToken == token) it.cancelled = true }
+            }
             if (debugMode) {
                 log("[CANCEL] Cancelled $cancelled queued action(s) for scope token '$token'")
             }
@@ -433,6 +505,7 @@ internal class KRelayInstanceImpl(
             }
             registry.clear()
             pendingQueue.clear()
+            inFlight.clear()
             oldestEnqueuedMs.clear()
             actionFactories.clear()
             featureKeyToKClass.clear()
@@ -499,35 +572,32 @@ internal class KRelayInstanceImpl(
         var needsPersist = false
         val command = PersistedCommand(actionKey, payload, currentTimeMillis(), priorityValue)
 
+        val action = QueuedAction(
+            action = { instance -> block(instance as T) },
+            timestampMs = command.timestampMs,
+            priority = command.priority
+        )
+        val deliverHere = onMainThread()
         val impl: T? = lock.withLock {
             val found = registry[kClass]?.get() as? T
             if (found == null) {
                 if (debugMode) log("[QUEUE] Queuing persisted action $featureKey::$actionKey (payload: $payload)")
-                enqueueActionUnderLock(
-                    kClass,
-                    QueuedAction(
-                        action = { instance -> block(instance as T) },
-                        timestampMs = command.timestampMs,
-                        priority = command.priority
-                    ),
-                    evictByPriority = true
-                )
+                enqueueActionUnderLock(kClass, action, evictByPriority = true)
                 needsPersist = true
             } else {
                 if (debugMode) log("[DISPATCH] Persisted dispatch (immediate) $featureKey::$actionKey")
+                if (!deliverHere) {
+                    inFlight.getOrPut(kClass) { ArrayDeque() }.add(
+                        InFlight(action, persistedError(displayKey), persist = { _persistenceAdapter.save(scopeName, featureKey, command) })
+                    )
+                }
             }
             found
         }
 
         if (impl != null) {
             KRelayMetrics.recordDispatch(kClass, scopeName)
-            runOnMain {
-                try {
-                    block(impl)
-                } catch (e: Exception) {
-                    logError("Error in persisted dispatch for $featureKey::$actionKey — ${e.message}")
-                }
-            }
+            if (deliverHere) run(action, impl, persistedError(displayKey)) else postToMain { deliverNext(kClass) }
         } else {
             // I/O outside lock — disk latency does not affect the locked dispatch path
             if (needsPersist) {

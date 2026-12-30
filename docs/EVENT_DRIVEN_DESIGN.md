@@ -18,13 +18,13 @@ State is **persistent**. Events are **transient**. When you mix them, you get th
 
 ### KRelay: A Better Way to Handle "One-Shot" Actions
 
-KRelay isn't just another library; it's a standardized way to handle events that should happen **exactly once**, regardless of what's happening with the UI lifecycle. We call it **Buffered Multicasting**.
+KRelay isn't just another library; it's a standardized way to handle events that should happen **once**, whatever the UI lifecycle is doing.
 
 #### 1. Buffering (No more "Blind Spots")
 KRelay holds your events in a small in-memory queue if the UI isn't ready. When your Activity or View finally registers, KRelay immediately "replays" those missed events. No more lost navigation signals during that 300ms window when the app is cold-starting or rotating.
 
-#### 2. Multicasting (One signal, multiple consumers)
-Sometimes a single event needs to trigger multiple things: show a Toast, send an Analytics log, and update a Notification. Standard `Channels` (which only support one listener) fail here. KRelay lets everyone listen to the same signal without stealing it from each other.
+#### 2. One implementation per feature
+Each feature has one implementation at a time, and registering a new one replaces the old. When a single event needs to trigger multiple things (show a Toast, send an Analytics log), give each its own feature and dispatch to both.
 
 #### 3. No-Replay (Natural Lifecycle)
 Unlike `StateFlow` or `LiveData`, KRelay events vanish the moment they are consumed. There is no "previous state" to haunt you when the screen rotates.

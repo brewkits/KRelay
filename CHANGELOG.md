@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+- **Actions delivered to a screen that is gone**: an action dispatched from a background thread was bound to the implementation registered at that moment. If the screen was unregistered or replaced before the main thread ran it, the action ran on the old screen and the new one never saw it. The implementation is now looked up on the main thread; with none registered, the action returns to the queue in its original order. Replay from `register()` off the main thread had the same problem. Dispatching on the main thread was not affected.
+
+### Documentation
+- Removed the claim that one dispatch reaches multiple listeners: a feature has one implementation at a time. "Exactly once" is now "once", with the queue's limits stated next to it.
+
 ### Changed
 - **Release publishing**: `scripts/build-maven-bundle.sh` builds every module into a single signed Maven bundle (one Central Portal deployment) and `release.yml` uses it. Per-module Gradle publishes left 12 artifacts (`krelay-testing*`, `krelay-bom`, `krelay-flow-android/iosarm64/iossimulatorarm64`, `krelay-compose-wasm-js`) out of the 2.3.0 deployment. See `docs/RELEASING.md`.
 
