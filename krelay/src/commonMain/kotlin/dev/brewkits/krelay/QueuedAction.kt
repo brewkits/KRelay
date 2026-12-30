@@ -16,12 +16,27 @@ internal data class QueuedAction(
     val priority: Int = 0,
     val scopeToken: String? = null
 ) {
+    /** The storage entry of a persisted action, deleted when the action runs. */
+    internal var stored: StoredAction? = null
+
     /**
      * Checks if this action has expired based on the given expiry duration.
      */
     fun isExpired(expiryMs: Long): Boolean {
         return (currentTimeMillis() - timestampMs) > expiryMs
     }
+}
+
+/**
+ * One persisted action and its entry in [adapter]. The flags are guarded by the instance's storage lock.
+ */
+internal class StoredAction(
+    val adapter: KRelayPersistenceAdapter,
+    val featureKey: String,
+    val command: PersistedCommand
+) {
+    var saved = false
+    var delivered = false
 }
 
 /**
