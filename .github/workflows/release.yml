@@ -62,7 +62,7 @@ jobs:
   # ──────────────────────────────────────────────────────────────────────────
   test-ios:
     name: Unit Tests (iOS Simulator)
-    runs-on: macos-14
+    runs-on: macos-latest
     needs: validate
     steps:
       - uses: actions/checkout@v7
@@ -98,7 +98,7 @@ jobs:
   # ──────────────────────────────────────────────────────────────────────────
   build:
     name: Build All Targets
-    runs-on: macos-14
+    runs-on: macos-latest
     needs: [ test-jvm, test-ios, api-check ]
     steps:
       - uses: actions/checkout@v7
@@ -132,7 +132,7 @@ jobs:
   # ──────────────────────────────────────────────────────────────────────────
   publish:
     name: Publish to Maven Central
-    runs-on: macos-14
+    runs-on: macos-latest
     needs: build
     environment: maven-central
     steps:
