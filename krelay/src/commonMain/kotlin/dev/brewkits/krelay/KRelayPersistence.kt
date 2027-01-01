@@ -83,7 +83,8 @@ data class PersistedCommand(
  * ```
  *
  * ## Key invariant
- * Persistence is cleared when [KRelayInstance.restorePersistedActions] is called.
+ * An entry is deleted just before its action runs, so an action that has run is not restored.
+ * Entries from an earlier process are deleted when [KRelayInstance.restorePersistedActions] is called.
  * If the app dies again after restoration but before replay, those actions are lost.
  * For guaranteed delivery, use WorkManager (Android) or BackgroundTasks (iOS).
  */
@@ -101,7 +102,8 @@ interface KRelayPersistenceAdapter {
     fun loadAll(scopeName: String): Map<String, List<PersistedCommand>>
 
     /**
-     * Remove a specific command. Called after it has been moved back to in-memory queue.
+     * Remove a specific command. Called after [KRelayInstance.restorePersistedActions] has moved it
+     * back to the in-memory queue, and on the main thread just before a persisted action runs.
      */
     fun remove(scopeName: String, featureKey: String, command: PersistedCommand)
 

@@ -44,13 +44,11 @@ internal class KRelayInstanceImpl(
      * An action accepted while an implementation was registered, on its way to the main thread.
      *
      * @property errorPrefix starts the log line if the action throws.
-     * @property persist writes the action to storage if it has to go back to the queue.
      * @property cancelled its scope was cancelled: still delivered, but never put back in the queue.
      */
     private class InFlight(
         val action: QueuedAction,
         val errorPrefix: String,
-        val persist: (() -> Unit)? = null,
         var cancelled: Boolean = false
     )
 
@@ -78,6 +76,42 @@ internal class KRelayInstanceImpl(
      */
     @PublishedApi
     internal var _persistenceAdapter: KRelayPersistenceAdapter = InMemoryPersistenceAdapter()
+
+    /**
+     * Serialises access to storage: the built-in adapters read, change and write back a whole list.
+     * Taken before [lock], never while holding it, and never held while an action runs.
+     */
+    private val storageLock = Lock()
+
+    /** Entries this instance wrote and has not deleted. Guarded by [storageLock]. */
+    private val storedHere = mutableListOf<StoredAction>()
+
+    /** Writes the action to storage, unless it is there already or has run in the meantime. */
+    private fun save(entry: StoredAction) = storageLock.withLock {
+        if (!entry.saved && !entry.delivered) {
+            entry.adapter.save(scopeName, entry.featureKey, entry.command)
+            entry.saved = true
+            storedHere.add(entry)
+            // An adapter may call back into this instance and deliver the action from inside save().
+            if (entry.delivered) delete(entry)
+        }
+    }
+
+    /** Called before the action runs: if it crashes the app, it does not come back at every launch. */
+    private fun markDelivered(entry: StoredAction) = storageLock.withLock {
+        entry.delivered = true
+        if (entry.saved) delete(entry)
+    }
+
+    private fun delete(entry: StoredAction) {
+        try {
+            entry.adapter.remove(scopeName, entry.featureKey, entry.command)
+            entry.saved = false
+            storedHere.remove(entry)
+        } catch (e: Exception) {
+            logError("Could not delete ${entry.featureKey}::${entry.command.actionKey} from storage: ${e.message}")
+        }
+    }
 
     /**
      * Map of feature-action keys to their reconstruction factories.
@@ -159,21 +193,22 @@ internal class KRelayInstanceImpl(
 
     /** Runs the oldest in-flight action of [kClass] on whatever is registered now. Main thread only. */
     private fun deliverNext(kClass: KClass<*>) {
-        var persist = emptyList<() -> Unit>()
+        var returned = emptyList<StoredAction>()
         var next: Pair<InFlight, Any>? = null
         lock.withLock {
             val impl = registry[kClass]?.get()
             if (impl == null) {
-                persist = returnToQueueUnderLock(kClass)
+                returned = returnToQueueUnderLock(kClass)
             } else {
                 next = inFlight[kClass]?.removeFirstOrNull()?.let { it to impl }
             }
         }
-        persist.forEach { it() }
+        returned.forEach(::save)
         next?.let { (entry, impl) -> run(entry.action, impl, entry.errorPrefix) }
     }
 
     private fun run(action: QueuedAction, impl: Any, errorPrefix: String) {
+        action.stored?.let(::markDelivered)
         try {
             action.action(impl)
         } catch (e: Exception) {
@@ -189,9 +224,9 @@ internal class KRelayInstanceImpl(
 
     /**
      * Puts the in-flight actions of [kClass] back in the queue, ahead of later ones of the same
-     * priority. Returns the storage writes to make after releasing the lock.
+     * priority. Returns the persisted ones, to [save] after releasing the lock.
      */
-    private fun returnToQueueUnderLock(kClass: KClass<*>): List<() -> Unit> {
+    private fun returnToQueueUnderLock(kClass: KClass<*>): List<StoredAction> {
         val waiting = inFlight.remove(kClass)?.filterNot { it.cancelled }.orEmpty()
         if (waiting.isEmpty()) return emptyList()
         val queue = pendingQueue.getOrPut(kClass) { mutableListOf() }
@@ -206,7 +241,7 @@ internal class KRelayInstanceImpl(
             queue.add(if (index < 0) queue.size else index, entry.action)
             noteEnqueued(kClass, entry.action.timestampMs)
         }
-        return kept.mapNotNull { it.persist }
+        return kept.mapNotNull { it.action.stored }
     }
 
     /**
@@ -324,7 +359,7 @@ internal class KRelayInstanceImpl(
      * thread go back to the queue, for the next implementation.
      */
     override fun <T : RelayFeature> unregister(kClass: KClass<T>, impl: T?) {
-        val persist = lock.withLock {
+        val returned = lock.withLock {
             if (impl == null || registry[kClass]?.get() === impl) {
                 if (debugMode) {
                     log("[UNREG] Unregistering ${kClass.simpleName}")
@@ -337,7 +372,7 @@ internal class KRelayInstanceImpl(
             }
         }
         // I/O outside lock
-        persist.forEach { it() }
+        returned.forEach(::save)
     }
 
     /**
@@ -512,7 +547,10 @@ internal class KRelayInstanceImpl(
             _persistenceAdapter
         }
         // I/O outside lock — uses the adapter reference captured atomically above
-        adapter.clearScope(scopeName)
+        storageLock.withLock {
+            storedHere.clear()
+            adapter.clearScope(scopeName)
+        }
         KRelay.removeInstance(scopeName)
     }
 
@@ -577,6 +615,8 @@ internal class KRelayInstanceImpl(
             timestampMs = command.timestampMs,
             priority = command.priority
         )
+        val stored = StoredAction(lock.withLock { _persistenceAdapter }, featureKey, command)
+        action.stored = stored
         val deliverHere = onMainThread()
         val impl: T? = lock.withLock {
             val found = registry[kClass]?.get() as? T
@@ -587,9 +627,7 @@ internal class KRelayInstanceImpl(
             } else {
                 if (debugMode) log("[DISPATCH] Persisted dispatch (immediate) $featureKey::$actionKey")
                 if (!deliverHere) {
-                    inFlight.getOrPut(kClass) { ArrayDeque() }.add(
-                        InFlight(action, persistedError(displayKey), persist = { _persistenceAdapter.save(scopeName, featureKey, command) })
-                    )
+                    inFlight.getOrPut(kClass) { ArrayDeque() }.add(InFlight(action, persistedError(displayKey)))
                 }
             }
             found
@@ -601,7 +639,7 @@ internal class KRelayInstanceImpl(
         } else {
             // I/O outside lock — disk latency does not affect the locked dispatch path
             if (needsPersist) {
-                _persistenceAdapter.save(scopeName, featureKey, command)
+                save(stored)
                 if (debugMode) log("[PERSIST] Persisted $featureKey::$actionKey to storage")
             }
             KRelayMetrics.recordQueue(kClass, scopeName)
@@ -621,16 +659,24 @@ internal class KRelayInstanceImpl(
      *    successfully enqueued; if the process dies between enqueue and remove the command
      *    will be restored again on the next start (safe duplicate replay rather than loss).
      *
+     * 4. **No second copy**: entries this instance wrote itself are skipped. They are already in the
+     *    queue and are deleted when they run.
+     *
      * **Important**: call this method from a background thread (e.g. a coroutine on
      * `Dispatchers.IO`) — `loadAll` performs disk I/O and can block for several
      * milliseconds on a cold start.
      */
-    override fun restorePersistedActions() {
+    override fun restorePersistedActions() = storageLock.withLock { restoreUnderStorageLock() }
+
+    private fun restoreUnderStorageLock() {
         // Capture adapter reference inside lock to avoid TOCTOU race with setPersistenceAdapter()
         val adapter = lock.withLock { _persistenceAdapter }
 
         // Step 1: I/O outside lock — load everything from disk first
+        val own = storedHere.filter { it.adapter === adapter }.map { it.featureKey to it.command }.toSet()
         val persistedMap = adapter.loadAll(scopeName)
+            .mapValues { (featureKey, commands) -> commands.filterNot { (featureKey to it) in own } }
+            .filterValues { it.isNotEmpty() }
         if (persistedMap.isEmpty()) {
             if (debugMode) log("[RESTORE] No persisted actions to restore for scope '$scopeName'")
             return
