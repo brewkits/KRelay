@@ -66,6 +66,12 @@
 
 ---
 
+### v2.3.1 — Delivery fixes *(Jan 2027)*
+- Background-thread dispatch follows the registered screen
+- Persisted actions run once
+
+---
+
 ## 🔭 Planned
 
 ### v2.4.0 — API hygiene, Release Confidence & Adapters *(Q1 2027, tentative)*
@@ -120,4 +126,4 @@ Issues, PRs, and discussions are welcome at [github.com/brewkits/KRelay](https:/
 
 ---
 
-**Current Version**: v2.3.0 · **Last Updated**: 2026-10-01
+**Current Version**: v2.3.1 · **Last Updated**: 2027-01-02

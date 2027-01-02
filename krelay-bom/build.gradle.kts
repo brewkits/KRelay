@@ -7,7 +7,7 @@ plugins {
 }
 
 group = "dev.brewkits"
-version = "2.3.0"
+version = "2.3.1"
 
 // Declare BOM constraints — all KRelay artifacts aligned to the same version
 dependencies {
