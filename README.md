@@ -87,7 +87,7 @@ KRelay now provides a **Bill of Materials (BOM)** to automatically align version
 sourceSets {
     commonMain.dependencies {
         // 1. (Recommended) Import the BOM
-        api(platform("dev.brewkits:krelay-bom:2.3.0"))
+        api(platform("dev.brewkits:krelay-bom:2.3.1"))
         
         // 2. Add dependencies without specifying versions
         implementation("dev.brewkits:krelay")
@@ -418,6 +418,14 @@ See [Integration Guides](docs/INTEGRATION_GUIDES.md) for step-by-step examples.
 ## What's New
 
 <details open>
+<summary><strong>v2.3.1 — Delivery fixes</strong> <em>(Jan 2027)</em></summary>
+
+- An action sent from a background thread reaches the screen registered when the main thread runs it, or waits in the queue for the next one.
+- A persisted action that has run is no longer restored and run again.
+- No public API change. Details in the [changelog](CHANGELOG.md).
+</details>
+
+<details>
 <summary><strong>v2.3.0 — Observability</strong> <em>(Oct 2026)</em></summary>
 
 - **Structured logging** — `KRelayLog` with severity levels and pluggable `KRelayLogSink`.
